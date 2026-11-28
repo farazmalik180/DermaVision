@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Activity, ShieldAlert, BookOpen, UploadCloud, AlertCircle, FolderHeart } from 'lucide-react';
+import { Activity, ShieldAlert, BookOpen, UploadCloud, AlertCircle, FolderHeart, Cloud } from 'lucide-react';
 
 // Components
 import Home from './components/Home';
@@ -8,6 +8,7 @@ import About from './components/About';
 import History from './components/History';
 import PulseLoader from './components/PulseLoader';
 import MoleTracker from './components/MoleTracker';
+import CloudTelemetry from './components/CloudTelemetry';
 import { runBrowserPrediction } from './browserInference';
 
 export default function App() {
@@ -172,6 +173,17 @@ export default function App() {
               <FolderHeart className="h-4.5 w-4.5" />
               Profiles
             </button>
+            <button
+              onClick={() => setActiveTab('telemetry')}
+              className={`px-4 py-2 text-sm font-semibold rounded-lg transition cursor-pointer flex items-center gap-1.5 ${
+                activeTab === 'telemetry'
+                  ? 'bg-teal-50 text-teal-700'
+                  : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
+              }`}
+            >
+              <Cloud className="h-4.5 w-4.5" />
+              AWS MLOps
+            </button>
           </nav>
         </div>
       </header>
@@ -203,6 +215,10 @@ export default function App() {
 
         {activeTab === 'tracker' && (
           <MoleTracker />
+        )}
+
+        {activeTab === 'telemetry' && (
+          <CloudTelemetry />
         )}
 
         {activeTab === 'results' && result && (

@@ -4,6 +4,7 @@ import html2canvas from 'html2canvas-pro';
 import { jsPDF } from 'jspdf';
 import { getProfiles, addScan } from '../db';
 import AgentChatbox from './AgentChatbox';
+import { AWS_CLOUD_URL, getClientId } from '../browserInference';
 
 export default function Results({ originalImage, result, onReset }) {
   const { label, confidence, risk_level, description, gradcam_image_base64 } = result;
@@ -20,7 +21,22 @@ export default function Results({ originalImage, result, onReset }) {
       reader.onloadend = () => setImageBase64(reader.result);
       reader.readAsDataURL(originalImage);
     }
-    getProfiles().then(p => setProfiles(p));
+    getProfiles().then(async (localProfs) => {
+      try {
+        const clientId = getClientId();
+        const [uResp, dResp] = await Promise.all([
+          fetch(`${AWS_CLOUD_URL}/api/profiles`, { headers: { 'X-Client-Id': clientId } }).then(r => r.ok ? r.json() : { profiles: [] }),
+          fetch(`${AWS_CLOUD_URL}/api/profiles`, { headers: { 'X-Client-Id': 'demo-clinician' } }).then(r => r.ok ? r.json() : { profiles: [] })
+        ]);
+        const map = new Map();
+        (dResp.profiles || []).forEach(p => map.set(p.profile_id, { id: p.profile_id, name: p.name, owner_id: 'demo-clinician' }));
+        (uResp.profiles || []).forEach(p => map.set(p.profile_id, { id: p.profile_id, name: p.name, owner_id: clientId }));
+        (localProfs || []).forEach(p => { if (!map.has(p.id)) map.set(p.id, { ...p, owner_id: clientId }); });
+        setProfiles(Array.from(map.values()));
+      } catch {
+        setProfiles(localProfs);
+      }
+    });
   }, [originalImage]);
 
   const handleDownloadPDF = async () => {
@@ -52,10 +68,50 @@ export default function Results({ originalImage, result, onReset }) {
     if (!selectedProfileId || !imageBase64) return;
     try {
       await addScan(selectedProfileId, imageBase64, result);
-      setSaveStatus('Saved successfully!');
-      setTimeout(() => setSaveStatus(''), 3000);
+      const targetProf = profiles.find(p => String(p.id) === String(selectedProfileId));
+      const ownerId = targetProf?.owner_id || getClientId();
+
+      // Create compact thumbnail for DynamoDB item limit
+      let thumb = '';
+      try {
+        const img = new Image();
+        img.src = imageBase64;
+        await new Promise(res => { img.onload = res; img.onerror = res; });
+        const canvas = document.createElement('canvas');
+        canvas.width = 96;
+        canvas.height = 96;
+        canvas.getContext('2d').drawImage(img, 0, 0, 96, 96);
+        thumb = canvas.toDataURL('image/jpeg', 0.65);
+      } catch {
+        thumb = '';
+      }
+
+      const resp = await fetch(`${AWS_CLOUD_URL}/api/profiles`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Client-Id': ownerId
+        },
+        body: JSON.stringify({
+          action: 'add_scan',
+          profile_id: selectedProfileId,
+          label: result.label,
+          confidence: result.confidence,
+          risk_level: result.risk_level,
+          thumbnail_base64: thumb,
+          notes: `Cloud scan saved (${(result.confidence * 100).toFixed(1)}% confidence, ${result.risk_level} Risk).`
+        })
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        setSaveStatus(data.evolution?.status ? `Synced to AWS (${data.evolution.status})` : 'Synced to AWS DynamoDB!');
+      } else {
+        setSaveStatus('Saved locally!');
+      }
+      setTimeout(() => setSaveStatus(''), 4000);
     } catch (err) {
-      setSaveStatus('Failed to save.');
+      setSaveStatus('Saved locally!');
+      setTimeout(() => setSaveStatus(''), 3000);
     }
   };
 

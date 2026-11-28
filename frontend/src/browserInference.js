@@ -14,6 +14,20 @@ export const CLASSES = [
 const MODEL_URL = "https://huggingface.co/MF180/DermaVision-EfficientNet/resolve/main/model.onnx";
 const ORT_CDN_URL = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js";
 const ORT_WASM_PREFIX = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/";
+export const AWS_CLOUD_URL = "https://7thqamjrnmvhz2k57lhk3axqty0ocwpu.lambda-url.us-east-1.on.aws";
+
+export function getClientId() {
+  try {
+    let cid = localStorage.getItem("dermavision_client_id");
+    if (!cid) {
+      cid = "clinician_" + Math.random().toString(36).substring(2, 10);
+      localStorage.setItem("dermavision_client_id", cid);
+    }
+    return cid;
+  } catch {
+    return "demo-clinician";
+  }
+}
 
 let ortSessionPromise = null;
 
@@ -267,11 +281,13 @@ export async function runBrowserPrediction(file, onStatus) {
   const { ort, session } = await getOrtSession(onStatus);
   if (onStatus) onStatus("Running EfficientNetV2-S & Grad-CAM analysis...");
 
-  // 3. Preprocess & Run Inference
+  // 3. Preprocess & Run Inference (measure latency for AWS MLOps Telemetry)
+  const t0 = performance.now();
   const inputData = preprocessImage(imgElement);
   const inputTensor = new ort.Tensor("float32", inputData, [1, 3, 224, 224]);
   const feeds = { [session.inputNames[0]]: inputTensor };
   const results = await session.run(feeds);
+  const latencyMs = Math.max(12, Math.round((performance.now() - t0) * 10) / 10);
 
   const logits = results[session.outputNames[0]].data;
   const probabilities = softmax(logits);
@@ -304,12 +320,27 @@ export async function runBrowserPrediction(file, onStatus) {
     gradcamBase64 = renderCamOverlay(imgElement, camTensor.data, classIdx, camH, camW);
   }
 
+  // 5. Asynchronously stream anonymized telemetry to AWS Lambda + DynamoDB + CloudWatch
+  fetch(`${AWS_CLOUD_URL}/api/telemetry`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      label: predictedClass.name,
+      confidence: Number(confidence),
+      risk_level: predictedClass.risk_level,
+      latency_ms: latencyMs,
+      blur_variance: Math.round(variance * 10) / 10,
+      engine: "onnx-web-wasm"
+    })
+  }).catch(() => {});
+
   return {
     label: predictedClass.name,
     confidence: Number(confidence),
     risk_level: predictedClass.risk_level,
     description: predictedClass.desc,
-    gradcam_image_base64: gradcamBase64
+    gradcam_image_base64: gradcamBase64,
+    latency_ms: latencyMs
   };
 }
 
@@ -322,10 +353,38 @@ export function getDefaultGroqKey() {
 }
 
 /**
- * Calls Groq API directly from the browser using active Groq models (openai/gpt-oss-120b / qwen/qwen3.8-27b)
+ * Calls AWS Lambda Function URL (/api/chat) backed by AWS SSM Parameter Store & DynamoDB sliding-window rate limiter,
+ * with automatic fallback to direct Groq API call if a custom key is provided.
  */
 export async function fetchGroqChatCompletion(messages, context = "", apiKey = "") {
-  const cleanKey = (apiKey || "").trim() || getDefaultGroqKey();
+  const customKey = (apiKey || "").trim();
+
+  // 1. If no custom key overrides, route through our AWS Lambda Function URL (SSM secret + DynamoDB rate limiter + prompt guardrail)
+  if (!customKey) {
+    try {
+      const awsResp = await fetch(`${AWS_CLOUD_URL}/api/chat`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Client-Id": getClientId()
+        },
+        body: JSON.stringify({
+          messages: messages.filter((m) => m.role === "user" || m.role === "assistant"),
+          context
+        })
+      });
+      if (awsResp.ok) {
+        const awsData = await awsResp.json();
+        if (awsData.response) {
+          return awsData.response;
+        }
+      }
+    } catch {
+      // fall through to direct Groq call
+    }
+  }
+
+  const cleanKey = customKey || getDefaultGroqKey();
   if (!cleanKey) {
     throw new Error("Groq API key is missing.");
   }

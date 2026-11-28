@@ -1,0 +1,82 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  DermaVision AWS Always-Free Stack ($0.00/month):
+  Single-Table Provisioned DynamoDB (5 RCU / 5 WCU + TTL), SSM Parameter Store secret,
+  CloudWatch Custom Metrics, and Lambda Function URL with CORS for MLOps Drift Telemetry,
+  Longitudinal Mole Evolution Tracking, and Guardrailed Groq LLM Chat Proxy.
+
+Parameters:
+  EnvironmentName:
+    Type: String
+    Default: prod
+  TableName:
+    Type: String
+    Default: DermaVisionStore
+
+Resources:
+  DermaVisionStoreTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Ref TableName
+      BillingMode: PROVISIONED
+      ProvisionedThroughput:
+        ReadCapacityUnits: 5
+        WriteCapacityUnits: 5
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+        - AttributeName: sk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+        - AttributeName: sk
+          KeyType: RANGE
+      TimeToLiveSpecification:
+        AttributeName: expire_at
+        Enabled: true
+
+  DermaVisionGroqParam:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /dermavision/prod/groq_api_key
+      Type: String
+      Value: PLACEHOLDER_OVERWRITTEN_AT_DEPLOY
+      Description: Groq API key for DermaVision Serverless Diagnostic Assistant
+
+  DermaVisionTelemetryFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: dermavision-cloud-api
+      Runtime: python3.12
+      Handler: lambda_function.lambda_handler
+      CodeUri: ./
+      Timeout: 25
+      MemorySize: 256
+      Environment:
+        Variables:
+          DDB_TABLE_NAME: !Ref TableName
+          SSM_GROQ_PARAM: /dermavision/prod/groq_api_key
+          CW_NAMESPACE: DermaVision/MLOps
+      FunctionUrlConfig:
+        AuthType: NONE
+        Cors:
+          AllowOrigins:
+            - "*"
+          AllowMethods:
+            - GET
+            - POST
+            - DELETE
+          AllowHeaders:
+            - Content-Type
+            - Authorization
+            - X-Client-Id
+
+Outputs:
+  FunctionUrl:
+    Description: HTTPS Lambda Function URL for DermaVision Cloud API
+    Value: !GetAtt DermaVisionTelemetryFunctionUrl.FunctionUrl
+  DynamoDBTableName:
+    Description: Single-Table Provisioned DynamoDB Store
+    Value: !Ref DermaVisionStoreTable

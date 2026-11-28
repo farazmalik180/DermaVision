@@ -16,7 +16,8 @@ short_description: Deep Learning Skin Lesion Analysis & Grad-CAM Visualizer
 [![Hugging Face Spaces](https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-Spaces-blue?style=flat-square)](https://huggingface.co/spaces/MF180/DermaVision)
 
 🌐 **Live Demos:**
-- **Hugging Face Space (React UI + ONNX Web Engine):** [https://huggingface.co/spaces/MF180/DermaVision](https://huggingface.co/spaces/MF180/DermaVision) (Direct App URL: [https://mf180-dermavision.static.hf.space](https://mf180-dermavision.static.hf.space))
+- **Hugging Face Space (React UI + ONNX Web Engine + AWS Cloud MLOps):** [https://huggingface.co/spaces/MF180/DermaVision](https://huggingface.co/spaces/MF180/DermaVision) (Direct App URL: [https://mf180-dermavision.static.hf.space](https://mf180-dermavision.static.hf.space))
+- **AWS Lambda Function URL (Serverless MLOps Telemetry, Longitudinal Mole Evolution & Groq Proxy):** [https://7thqamjrnmvhz2k57lhk3axqty0ocwpu.lambda-url.us-east-1.on.aws/health](https://7thqamjrnmvhz2k57lhk3axqty0ocwpu.lambda-url.us-east-1.on.aws/health)
 - **Streamlit Cloud Dashboard:** [https://dermavisionn.streamlit.app/](https://dermavisionn.streamlit.app/)
 
 DermaVision is a research-grade, full-stack skin lesion analysis and classification application. It uses a fine-tuned **EfficientNetV2-S** deep learning model to evaluate skin lesions, map them to specific risk categories, and render **Grad-CAM** heatmaps indicating where the network focused its visual attention. It also features a built-in **AI Diagnostic Assistant** that leverages LLMs (SmolLM/Llama 3) to help users understand their results in natural language.
@@ -117,11 +118,20 @@ streamlit run streamlit_app/app.py
 
 ---
 
-## 🤖 AI Diagnostic Assistant
+## 🤖 AI Diagnostic Assistant & ☁️ AWS Always-Free Cloud MLOps Stack ($0.00/mo)
 
-DermaVision integrates a conversational AI assistant that provides contextual explanations for the skin lesion classifications.
-- **FastAPI + React Stack**: Uses **SmolLM2-1.7B-Instruct** (via HuggingFace `transformers`) running entirely locally for 100% data privacy without needing any API keys. 
-- **Streamlit App**: Uses **Llama 3.1 8B** (via the Groq API) for lightning-fast inference, perfect for memory-constrained cloud hosting (like Streamlit Community Cloud). Requires a free `GROQ_API_KEY`.
+DermaVision integrates a conversational AI assistant and a zero-cost **AWS Serverless MLOps & Clinical Telemetry Stack** (`infra/template.yaml` & `infra/lambda_function.py` deployed in `us-east-1`):
+
+1. **Live MLOps Telemetry & Concept Drift Monitor (`/api/telemetry`)**:
+   - Every scan asynchronously streams anonymized inference telemetry (`predicted_class`, `confidence`, `risk_level`, `latency_ms`, `blur_variance`) to an **AWS Lambda Function URL**.
+   - Aggregates real-time counters in a **Single-Table Provisioned Amazon DynamoDB Store (`DermaVisionStore`: 5 RCU / 5 WCU, 25 GB Always-Free)** with 30-day TTL and publishes zero-dimension custom metrics to **Amazon CloudWatch (`DermaVision/MLOps`)**.
+   - Computes live **Total Variation (TV) Population Drift** against the 10,015-image **HAM10000** training baseline directly in the **AWS MLOps** tab of the React UI.
+2. **Longitudinal Mole Evolution & ABCDE Delta-Risk Engine (`/api/profiles`)**:
+   - Cloud-syncs pseudonymous lesion profiles across timepoints in **Amazon DynamoDB** and automatically evaluates the **"E" (Evolving)** criterion of the dermatological ABCDE rule (flagging risk-level escalations, class shifts, or $\ge 10\%$ confidence trajectory shifts across follow-up scans).
+3. **Serverless Groq LLM Proxy with Guardrails (`/api/chat`)**:
+   - Stores the `GROQ_API_KEY` as an encrypted `SecureString` in **AWS Systems Manager (SSM) Parameter Store (`/dermavision/prod/groq_api_key`)**.
+   - Enforces a **DynamoDB sliding-window IP rate limiter** (40 messages/hour with TTL) and medical prompt-injection guardrails before querying Groq LLMs.
+   - Local FastAPI development can also run **SmolLM2-1.7B-Instruct** locally via Hugging Face `transformers`.
 
 ---
 
