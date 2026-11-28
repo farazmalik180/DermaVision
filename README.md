@@ -1,7 +1,23 @@
- # DermaVision 🩺
+---
+title: DermaVision
+emoji: 🩺
+colorFrom: green
+colorTo: blue
+sdk: static
+pinned: true
+license: mit
+short_description: Deep Learning Skin Lesion Analysis & Grad-CAM Visualizer
+---
+
+# DermaVision 🩺
 
 [![Release](https://img.shields.io/github/v/release/farazmalik180/DermaVision?label=Release&style=flat-square)](https://github.com/farazmalik180/DermaVision/releases)
 [![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://dermavisionn.streamlit.app/)
+[![Hugging Face Spaces](https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-Spaces-blue?style=flat-square)](https://huggingface.co/spaces/MF180/DermaVision)
+
+🌐 **Live Demos:**
+- **Hugging Face Space (React UI + ONNX Web Engine):** [https://huggingface.co/spaces/MF180/DermaVision](https://huggingface.co/spaces/MF180/DermaVision) (Direct App URL: [https://mf180-dermavision.static.hf.space](https://mf180-dermavision.static.hf.space))
+- **Streamlit Cloud Dashboard:** [https://dermavisionn.streamlit.app/](https://dermavisionn.streamlit.app/)
 
 DermaVision is a research-grade, full-stack skin lesion analysis and classification application. It uses a fine-tuned **EfficientNetV2-S** deep learning model to evaluate skin lesions, map them to specific risk categories, and render **Grad-CAM** heatmaps indicating where the network focused its visual attention. It also features a built-in **AI Diagnostic Assistant** that leverages LLMs (SmolLM/Llama 3) to help users understand their results in natural language.
 

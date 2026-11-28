@@ -12,20 +12,26 @@ FROM python:3.11-slim
 WORKDIR /app
 
 # Install system dependencies (needed for opencv)
-RUN apt-get update && apt-get install -y \
-    libgl1-mesa-glx \
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libgl1 \
     libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy requirements and install
+# Copy requirements and install (use CPU-only PyTorch to keep image compact & fast on HF Spaces)
 COPY backend/requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt
 
 # Copy all backend Python code
 COPY backend/ ./backend/
 
 # Copy the compiled React frontend into backend/static
 COPY --from=frontend-builder /frontend/dist ./backend/static
+
+# Set writable cache directory for Hugging Face Hub / PyTorch on HF Spaces (non-root user 1000)
+ENV HF_HOME=/tmp/huggingface \
+    TORCH_HOME=/tmp/torch \
+    MPLCONFIGDIR=/tmp/matplotlib
+RUN chmod -R 777 /app/backend
 
 # Expose port 7860 (Hugging Face Spaces requirement)
 EXPOSE 7860
