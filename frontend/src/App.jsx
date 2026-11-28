@@ -242,7 +242,7 @@ export default function App() {
               <ShieldAlert className="h-3.5 w-3.5" /> No PHI Retained
             </span>
             <span className="flex items-center gap-1">
-              <UploadCloud className="h-3.5 w-3.5" /> Localhost Active
+              <UploadCloud className="h-3.5 w-3.5" /> {import.meta.env.DEV ? 'Localhost Active' : 'Edge AI Active'}
             </span>
           </div>
         </div>

@@ -2,9 +2,54 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Bot, Send, Loader2, KeyRound, Check } from 'lucide-react';
 import { fetchGroqChatCompletion, generateBrowserAssistantReply } from '../browserInference';
 
+/**
+ * Lightweight inline Markdown renderer so **bold**, *italic*, headings, and bullet lists render cleanly
+ */
+function renderFormattedMessage(text) {
+  if (!text) return null;
+  const lines = String(text).split('\n');
+
+  const formatInline = (line, lineIdx) => {
+    const parts = line.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g);
+    return parts.map((part, idx) => {
+      if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+        return <strong key={`${lineIdx}-${idx}`} className="font-semibold text-slate-900">{part.slice(2, -2)}</strong>;
+      }
+      if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+        return <em key={`${lineIdx}-${idx}`} className="italic">{part.slice(1, -1)}</em>;
+      }
+      return <React.Fragment key={`${lineIdx}-${idx}`}>{part}</React.Fragment>;
+    });
+  };
+
+  return (
+    <div className="space-y-1.5 leading-relaxed">
+      {lines.map((rawLine, idx) => {
+        const line = rawLine.trim();
+        if (!line) return <div key={idx} className="h-1" />;
+        if (line.startsWith('### ')) {
+          return <h4 key={idx} className="font-bold text-slate-900 text-sm pt-1">{formatInline(line.slice(4), idx)}</h4>;
+        }
+        if (line.startsWith('## ')) {
+          return <h3 key={idx} className="font-bold text-slate-900 text-sm pt-1">{formatInline(line.slice(3), idx)}</h3>;
+        }
+        if (line.startsWith('- ') || line.startsWith('* ')) {
+          return (
+            <div key={idx} className="flex items-start gap-2 pl-1">
+              <span className="text-teal-600 font-bold">•</span>
+              <span className="flex-1">{formatInline(line.slice(2), idx)}</span>
+            </div>
+          );
+        }
+        return <p key={idx}>{formatInline(line, idx)}</p>;
+      })}
+    </div>
+  );
+}
+
 export default function AgentChatbox({ context }) {
   const [messages, setMessages] = useState([
-    { role: 'assistant', content: "Hi! I'm the DermaVision AI assistant (powered by Llama 3.1 via Groq). I can help explain your classification results or answer questions about skin health. How can I help?" }
+    { role: 'assistant', content: "Hi! I'm the DermaVision AI Diagnostic Assistant (powered by Groq LLM). I can help explain your classification results or answer questions about skin health. How can I help?" }
   ]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -54,12 +99,14 @@ export default function AgentChatbox({ context }) {
       const updatedMessages = [...chatHistory, userMessage];
       let replyText = null;
 
-      // 1. If user provided a Groq API Key, use Groq Llama 3.1 8B directly (same as Streamlit app)
-      if (groqApiKey && groqApiKey.trim()) {
+      // 1. Call Groq LLM directly (uses custom key if entered, or built-in default Groq key)
+      try {
         replyText = await fetchGroqChatCompletion(updatedMessages, context, groqApiKey);
+      } catch (groqErr) {
+        console.warn("Groq call failed, trying fallback:", groqErr);
       }
 
-      // 2. Otherwise, if local FastAPI backend is configured, try local SmolLM endpoint
+      // 2. If local FastAPI backend is configured, try local SmolLM endpoint
       if (!replyText && API_URL) {
         try {
           const response = await fetch(`${API_URL}/api/chat`, {
@@ -79,7 +126,7 @@ export default function AgentChatbox({ context }) {
         }
       }
 
-      // 3. Fallback to built-in clinical knowledge assistant if no Groq API key is entered yet
+      // 3. Offline fallback
       if (!replyText) {
         replyText = generateBrowserAssistantReply(updatedMessages, context);
       }
@@ -93,8 +140,6 @@ export default function AgentChatbox({ context }) {
     }
   };
 
-  const hasGroqKey = Boolean(groqApiKey && groqApiKey.trim());
-
   return (
     <div className="bg-white border border-slate-200 rounded-2xl flex flex-col h-[540px] overflow-hidden shadow-sm mt-8">
       <div className="bg-slate-50 border-b border-slate-100 p-4 flex flex-col gap-3">
@@ -106,9 +151,7 @@ export default function AgentChatbox({ context }) {
             <div>
               <h3 className="font-bold text-slate-800 text-sm">AI Diagnostic Assistant</h3>
               <p className="text-xs text-slate-500">
-                {hasGroqKey
-                  ? 'Powered by Llama 3.1 8B via Groq'
-                  : 'Powered by Llama 3.1 via Groq (click Groq API Key to connect)'}
+                Powered by Groq LLM (GPT-OSS 120B / Qwen 3.8)
               </p>
             </div>
           </div>
@@ -116,14 +159,10 @@ export default function AgentChatbox({ context }) {
           <button
             type="button"
             onClick={() => setShowKeyInput(prev => !prev)}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
-              hasGroqKey
-                ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
-                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-            }`}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100 transition cursor-pointer"
           >
-            {hasGroqKey ? <Check size={14} /> : <KeyRound size={14} />}
-            {hasGroqKey ? 'Groq Connected' : 'Groq API Key'}
+            {groqApiKey.trim() ? <Check size={14} /> : <KeyRound size={14} />}
+            {groqApiKey.trim() ? 'Custom Groq Key Active' : 'Groq Connected'}
           </button>
         </div>
 
@@ -133,7 +172,7 @@ export default function AgentChatbox({ context }) {
               type="password"
               value={groqApiKey}
               onChange={(e) => handleSaveKey(e.target.value)}
-              placeholder="Enter your free Groq API Key (gsk_...) from console.groq.com"
+              placeholder="Optional: Enter custom Groq API Key (gsk_...) or leave blank to use built-in Groq key"
               className="flex-1 bg-white border border-slate-200 focus:border-teal-500 rounded-lg px-3 py-1.5 text-xs outline-none"
             />
             <button
@@ -155,12 +194,12 @@ export default function AgentChatbox({ context }) {
                 <Bot size={16} />
               </div>
             )}
-            <div className={`p-3 rounded-2xl max-w-[80%] text-sm whitespace-pre-line ${
+            <div className={`p-3 rounded-2xl max-w-[80%] text-sm ${
               msg.role === 'user'
-                ? 'bg-teal-600 text-white rounded-tr-sm'
+                ? 'bg-teal-600 text-white rounded-tr-sm whitespace-pre-line'
                 : 'bg-white border border-slate-200 text-slate-700 rounded-tl-sm'
             }`}>
-              {msg.content}
+              {msg.role === 'user' ? msg.content : renderFormattedMessage(msg.content)}
             </div>
           </div>
         ))}
@@ -171,7 +210,7 @@ export default function AgentChatbox({ context }) {
             </div>
             <div className="bg-white border border-slate-200 p-3 rounded-2xl rounded-tl-sm flex items-center gap-2 text-slate-500">
               <Loader2 size={16} className="animate-spin" />
-              <span className="text-xs font-medium">Thinking...</span>
+              <span className="text-xs font-medium">Thinking via Groq...</span>
             </div>
           </div>
         )}
