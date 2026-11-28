@@ -314,7 +314,60 @@ export async function runBrowserPrediction(file, onStatus) {
 }
 
 /**
- * Generates contextual clinical explanation in the browser when the FastAPI /api/chat server is not present
+ * Calls Groq API (llama-3.1-8b-instant) directly from the browser using the user's Groq API key,
+ * matching streamlit_app/agent_groq.py
+ */
+export async function fetchGroqChatCompletion(messages, context = "", apiKey = "") {
+  const cleanKey = (apiKey || "").trim();
+  if (!cleanKey) {
+    throw new Error("Groq API key is missing.");
+  }
+
+  let systemPrompt =
+    "You are a helpful, empathetic medical AI assistant embedded in the DermaVision skin lesion analysis app. " +
+    "Your role is to explain the model's classification results to the user and answer their questions about skin health. " +
+    "Always remind the user that you are an AI and they should consult a real doctor for medical advice.";
+
+  if (context) {
+    systemPrompt += `\n\nThe current analysis context for this user's skin lesion is: ${context}.`;
+  }
+
+  const fullMessages = [
+    { role: "system", content: systemPrompt },
+    ...messages.filter((m) => m.role === "user" || m.role === "assistant")
+  ];
+
+  const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": `Bearer ${cleanKey}`
+    },
+    body: JSON.stringify({
+      model: "llama-3.1-8b-instant",
+      messages: fullMessages,
+      temperature: 0.7,
+      max_tokens: 512
+    })
+  });
+
+  if (!response.ok) {
+    let errDetail = `HTTP ${response.status}`;
+    try {
+      const errJson = await response.json();
+      errDetail = errJson?.error?.message || errDetail;
+    } catch {
+      // ignore
+    }
+    throw new Error(`Groq API error: ${errDetail}`);
+  }
+
+  const data = await response.json();
+  return data.choices?.[0]?.message?.content || "No response received from Groq.";
+}
+
+/**
+ * Generates contextual clinical explanation in the browser when neither Groq API key nor FastAPI /api/chat is provided
  */
 export function generateBrowserAssistantReply(messages, context = "") {
   const lastUserMsg = [...messages].reverse().find((m) => m.role === "user")?.content?.toLowerCase() || "";
