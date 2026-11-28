@@ -8,6 +8,7 @@ import About from './components/About';
 import History from './components/History';
 import PulseLoader from './components/PulseLoader';
 import MoleTracker from './components/MoleTracker';
+import { runBrowserPrediction } from './browserInference';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('scan'); // 'scan', 'results', 'about'
@@ -18,7 +19,7 @@ export default function App() {
   const [error, setError] = useState(null);
   const [history, setHistory] = useState([]);
 
-  const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+  const API_URL = import.meta.env.VITE_API_URL ?? (import.meta.env.DEV ? 'http://localhost:8000' : '');
 
   // Load history from localStorage on mount
   useEffect(() => {
@@ -47,16 +48,37 @@ export default function App() {
     formData.append('file', file);
 
     try {
-      const response = await fetch(`${API_URL}/predict`, {
-        method: 'POST',
-        body: formData,
-      });
+      let data = null;
 
-      const data = await response.json();
+      // Try FastAPI backend first if configured or on localhost; automatically fall back to in-browser ONNX Runtime Web on Static HF Spaces
+      let tryBackend = Boolean(API_URL);
+      if (tryBackend) {
+        try {
+          const response = await fetch(`${API_URL}/predict`, {
+            method: 'POST',
+            body: formData,
+          });
+          const contentType = response.headers.get('content-type') || '';
+          if (contentType.includes('application/json')) {
+            const json = await response.json();
+            if (!response.ok) {
+              throw new Error(json.detail || 'An unexpected error occurred during prediction.');
+            }
+            data = json;
+          } else {
+            tryBackend = false;
+          }
+        } catch (backendErr) {
+          // If backend returned a deliberate validation error (e.g. blurry image), rethrow it
+          if (backendErr.message && backendErr.message.includes('blurry')) {
+            throw backendErr;
+          }
+          tryBackend = false;
+        }
+      }
 
-      if (!response.ok) {
-        // Handle server/validation errors (e.g. blurry image)
-        throw new Error(data.detail || 'An unexpected error occurred during prediction.');
+      if (!data) {
+        data = await runBrowserPrediction(file, (statusMsg) => setLoadingMessage(statusMsg));
       }
 
       // Successful prediction

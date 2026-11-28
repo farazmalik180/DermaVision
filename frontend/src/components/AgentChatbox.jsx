@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Bot, Send, User, Loader2 } from 'lucide-react';
+import { generateBrowserAssistantReply } from '../browserInference';
 
 export default function AgentChatbox({ context }) {
   const [messages, setMessages] = useState([
@@ -9,7 +10,7 @@ export default function AgentChatbox({ context }) {
   const [isLoading, setIsLoading] = useState(false);
   const messagesEndRef = useRef(null);
   
-  const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+  const API_URL = import.meta.env.VITE_API_URL ?? (import.meta.env.DEV ? 'http://localhost:8000' : '');
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -29,23 +30,35 @@ export default function AgentChatbox({ context }) {
 
     try {
       const chatHistory = messages.filter(m => m.role !== 'system');
-      
-      const response = await fetch(`${API_URL}/api/chat`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          messages: [...chatHistory, userMessage],
-          context: context
-        })
-      });
+      let replyText = null;
 
-      if (!response.ok) throw new Error("Failed to get response");
-      const data = await response.json();
-      
-      setMessages(prev => [...prev, { role: 'assistant', content: data.response }]);
+      if (API_URL) {
+        try {
+          const response = await fetch(`${API_URL}/api/chat`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              messages: [...chatHistory, userMessage],
+              context: context
+            })
+          });
+          if (response.ok) {
+            const data = await response.json();
+            replyText = data.response;
+          }
+        } catch {
+          replyText = null;
+        }
+      }
+
+      if (!replyText) {
+        replyText = generateBrowserAssistantReply([...chatHistory, userMessage], context);
+      }
+
+      setMessages(prev => [...prev, { role: 'assistant', content: replyText }]);
     } catch (error) {
       console.error(error);
-      setMessages(prev => [...prev, { role: 'assistant', content: "Sorry, I couldn't reach the agent server. Please make sure it's running." }]);
+      setMessages(prev => [...prev, { role: 'assistant', content: "Sorry, I couldn't process your question right now." }]);
     } finally {
       setIsLoading(false);
     }
