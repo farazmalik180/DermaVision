@@ -9,23 +9,39 @@ import {
   Cpu,
   Clock,
   BarChart3,
-  Lock
+  Lock,
+  GitBranch,
+  BellRing,
+  CheckCircle2,
+  XCircle,
+  Clock3
 } from 'lucide-react';
 import { AWS_CLOUD_URL } from '../browserInference';
 
 export default function CloudTelemetry() {
   const [telemetry, setTelemetry] = useState(null);
+  const [registry, setRegistry] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [snsEmail, setSnsEmail] = useState('');
+  const [snsSubscribeMsg, setSnsSubscribeMsg] = useState('');
 
-  const fetchTelemetry = async () => {
+  const fetchAllCloudData = async () => {
     setLoading(true);
     setError(null);
     try {
-      const resp = await fetch(`${AWS_CLOUD_URL}/api/telemetry`);
-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      const data = await resp.json();
-      setTelemetry(data);
+      const [telResp, regResp] = await Promise.all([
+        fetch(`${AWS_CLOUD_URL}/api/telemetry`),
+        fetch(`${AWS_CLOUD_URL}/api/model-registry`)
+      ]);
+      if (!telResp.ok) throw new Error(`Telemetry HTTP ${telResp.status}`);
+      const telData = await telResp.json();
+      setTelemetry(telData);
+
+      if (regResp.ok) {
+        const regData = await regResp.json();
+        setRegistry(regData);
+      }
     } catch (err) {
       setError(err.message || 'Failed to connect to AWS Lambda telemetry service.');
     } finally {
@@ -34,8 +50,30 @@ export default function CloudTelemetry() {
   };
 
   useEffect(() => {
-    fetchTelemetry();
+    fetchAllCloudData();
   }, []);
+
+  const handleSubscribeSns = async (e) => {
+    e.preventDefault();
+    if (!snsEmail.trim()) return;
+    setSnsSubscribeMsg('Subscribing via Amazon SNS...');
+    try {
+      const resp = await fetch(`${AWS_CLOUD_URL}/api/alerts`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'subscribe', email: snsEmail.trim() })
+      });
+      const data = await resp.json();
+      if (resp.ok) {
+        setSnsSubscribeMsg(data.message || 'Check your inbox to confirm AWS SNS subscription.');
+        setSnsEmail('');
+      } else {
+        setSnsSubscribeMsg(data.detail || 'Subscription failed.');
+      }
+    } catch {
+      setSnsSubscribeMsg('Could not reach AWS SNS endpoint.');
+    }
+  };
 
   return (
     <div className="max-w-5xl mx-auto px-2 py-4 space-y-6">
@@ -44,23 +82,23 @@ export default function CloudTelemetry() {
         <div className="space-y-1">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-teal-50 border border-teal-100 text-teal-700 text-xs font-bold">
             <Cloud className="h-3.5 w-3.5" />
-            AWS Always-Free Stack ($0.00/mo) • us-east-1
+            AWS Always-Free Stack ($0.00/mo) • SageMaker Registry + DynamoDB + Polly + SNS + S3
           </div>
           <h1 className="text-2xl md:text-3xl font-extrabold text-slate-800 tracking-tight">
-            Cloud MLOps Telemetry & Concept Drift Monitor
+            AWS Cloud MLOps, SageMaker Model Registry & Drift Monitor
           </h1>
           <p className="text-slate-500 text-sm">
-            Real-time edge inference observability, HAM10000 population distribution drift tracking, and AWS CloudWatch custom metrics.
+            Live model governance from Amazon SageMaker Model Registry, HAM10000 population drift tracking, and AWS CloudWatch custom metrics.
           </p>
         </div>
 
         <button
-          onClick={fetchTelemetry}
+          onClick={fetchAllCloudData}
           disabled={loading}
           className="inline-flex items-center gap-2 px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition cursor-pointer self-start md:self-auto"
         >
           <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-          Refresh Live Metrics
+          Refresh Live AWS State
         </button>
       </div>
 
@@ -129,6 +167,96 @@ export default function CloudTelemetry() {
             </div>
           </div>
 
+          {/* Amazon SageMaker Model Registry & Version Lineage Table */}
+          {registry && (
+            <div className="bg-white border border-slate-100 rounded-2xl p-6 shadow-sm space-y-4">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 border-b border-slate-100 pb-4">
+                <div>
+                  <h2 className="text-lg font-bold text-slate-800 flex items-center gap-2">
+                    <GitBranch className="h-5 w-5 text-teal-600" />
+                    Amazon SageMaker Model Registry Lineage ({registry.group_name})
+                  </h2>
+                  <p className="text-xs text-slate-500 font-mono mt-0.5 break-all">
+                    ARN: {registry.group_arn}
+                  </p>
+                </div>
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-teal-50 text-teal-700 border border-teal-200 self-start md:self-auto">
+                  Active Production Package: v3 (Approved)
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {registry.models?.map((m) => {
+                  const isApproved = m.status === 'Approved';
+                  const isRejected = m.status === 'Rejected';
+                  return (
+                    <div
+                      key={m.version}
+                      className={`rounded-xl border p-4 space-y-3 ${
+                        isApproved
+                          ? 'border-teal-500 bg-teal-50/30 shadow-xs'
+                          : 'border-slate-200 bg-slate-50/40'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-extrabold text-sm text-slate-800">
+                          Package Version v{m.version}
+                        </span>
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                            isApproved
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : isRejected
+                              ? 'bg-red-100 text-red-700'
+                              : 'bg-amber-100 text-amber-800'
+                          }`}
+                        >
+                          {isApproved ? (
+                            <CheckCircle2 className="h-3 w-3" />
+                          ) : isRejected ? (
+                            <XCircle className="h-3 w-3" />
+                          ) : (
+                            <Clock3 className="h-3 w-3" />
+                          )}
+                          {m.status}
+                        </span>
+                      </div>
+
+                      <p className="text-xs text-slate-600 font-medium leading-relaxed">
+                        {m.description}
+                      </p>
+
+                      <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200/60 text-xs">
+                        <div>
+                          <span className="text-slate-400 block text-[10px] uppercase font-bold">Val AUC-ROC</span>
+                          <span className="font-mono font-bold text-slate-800">{m.metrics?.auc_roc}</span>
+                        </div>
+                        <div>
+                          <span className="text-slate-400 block text-[10px] uppercase font-bold">Melanoma Sens.</span>
+                          <span className="font-mono font-bold text-teal-700">
+                            {(Number(m.metrics?.melanoma_sensitivity || 0) * 100).toFixed(1)}%
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-slate-400 block text-[10px] uppercase font-bold">Specificity</span>
+                          <span className="font-mono font-semibold text-slate-700">
+                            {(Number(m.metrics?.macro_specificity || 0) * 100).toFixed(1)}%
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-slate-400 block text-[10px] uppercase font-bold">Resolution</span>
+                          <span className="font-mono text-[11px] text-slate-600 truncate block">
+                            {m.metrics?.resolution}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* Concept Drift Comparison: Live Production vs HAM10000 Training Distribution */}
           <div className="bg-white border border-slate-100 rounded-2xl p-6 shadow-sm space-y-5">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 border-b border-slate-100 pb-4">
@@ -189,6 +317,39 @@ export default function CloudTelemetry() {
             </div>
           </div>
 
+          {/* Amazon SNS Clinical & MLOps Drift Alert Subscription Card */}
+          <div className="bg-white border border-slate-100 rounded-2xl p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <h3 className="text-base font-bold text-slate-800 flex items-center gap-2">
+                <BellRing className="h-4.5 w-4.5 text-rose-600" />
+                Amazon SNS Clinical & MLOps Drift Alert Subscriptions
+              </h3>
+              <p className="text-xs text-slate-500">
+                Subscribe to <code className="text-slate-700 font-semibold">arn:aws:sns:us-east-1:706999906997:DermaVisionClinicalAlerts</code> to receive real-time email alerts when High-Risk Melanoma or distribution drift is flagged.
+              </p>
+              {snsSubscribeMsg && (
+                <p className="text-xs font-bold text-teal-700 pt-1">{snsSubscribeMsg}</p>
+              )}
+            </div>
+
+            <form onSubmit={handleSubscribeSns} className="flex items-center gap-2 w-full md:w-auto">
+              <input
+                type="email"
+                required
+                value={snsEmail}
+                onChange={(e) => setSnsEmail(e.target.value)}
+                placeholder="clinician@hospital.org"
+                className="text-xs border border-slate-200 rounded-xl px-3.5 py-2.5 outline-none focus:border-teal-500 w-full md:w-60"
+              />
+              <button
+                type="submit"
+                className="px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl transition cursor-pointer shrink-0"
+              >
+                Subscribe (AWS SNS)
+              </button>
+            </form>
+          </div>
+
           {/* Two-Column Bottom Row: Recent DynamoDB Telemetry Stream & AWS Architecture Specs */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div className="lg:col-span-2 bg-white border border-slate-100 rounded-2xl p-6 shadow-sm space-y-4">
@@ -239,36 +400,18 @@ export default function CloudTelemetry() {
             <div className="bg-slate-900 text-slate-100 rounded-2xl p-6 shadow-sm space-y-4">
               <div className="flex items-center gap-2 text-teal-400 text-xs font-bold uppercase tracking-wider">
                 <Cpu className="h-4 w-4" />
-                AWS Serverless Architecture
+                7-Service AWS Stack
               </div>
               <h3 className="text-lg font-bold text-white">
-                Zero-Cost Cloud Stack
+                Zero-Cost Cloud Architecture
               </h3>
-              <ul className="space-y-3 text-xs text-slate-300 leading-relaxed">
-                <li className="flex items-start gap-2">
-                  <span className="text-teal-400 font-bold">•</span>
-                  <span>
-                    <strong className="text-white">AWS Lambda Function URL:</strong> Python 3.12 serverless API with native HTTPS CORS (1M free requests/mo).
-                  </span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="text-teal-400 font-bold">•</span>
-                  <span>
-                    <strong className="text-white">Amazon DynamoDB:</strong> Single-table design (<code className="text-teal-300">DermaVisionStore</code>) provisioned at 5 RCU / 5 WCU (25 GB Always-Free) with 30-day TTL.
-                  </span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="text-teal-400 font-bold">•</span>
-                  <span>
-                    <strong className="text-white">AWS SSM Parameter Store:</strong> SecureString storage for <code className="text-teal-300">/dermavision/prod/groq_api_key</code> + sliding-window IP rate limiter.
-                  </span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="text-teal-400 font-bold">•</span>
-                  <span>
-                    <strong className="text-white">Amazon CloudWatch:</strong> Custom zero-dimension metrics under <code className="text-teal-300">DermaVision/MLOps</code>.
-                  </span>
-                </li>
+              <ul className="space-y-2.5 text-xs text-slate-300 leading-relaxed">
+                <li>• <strong className="text-white">Amazon SageMaker Model Registry:</strong> Tracks <code className="text-teal-300">DermaVision-EfficientNetV2-S</code> v1–v3 governance & metrics.</li>
+                <li>• <strong className="text-white">Amazon Polly:</strong> Synthesizes spoken audio diagnostic reports (<code className="text-teal-300">Joanna</code> neural/medical voice).</li>
+                <li>• <strong className="text-white">Amazon SNS:</strong> Dispatches real-time clinical high-risk & drift alerts (<code className="text-teal-300">DermaVisionClinicalAlerts</code>).</li>
+                <li>• <strong className="text-white">Amazon S3 Presigned URLs:</strong> Archives AES-256 encrypted JSON audit bundles.</li>
+                <li>• <strong className="text-white">Amazon DynamoDB:</strong> Single-table store (<code className="text-teal-300">DermaVisionStore</code>, 5 RCU / 5 WCU Always-Free).</li>
+                <li>• <strong className="text-white">AWS SSM & CloudWatch:</strong> Encrypted Groq key + custom MLOps metrics.</li>
               </ul>
               <div className="pt-2 border-t border-slate-800 flex items-center gap-2 text-[11px] text-teal-300 font-semibold">
                 <Lock className="h-3.5 w-3.5" />

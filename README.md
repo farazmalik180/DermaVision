@@ -118,20 +118,24 @@ streamlit run streamlit_app/app.py
 
 ---
 
-## 🤖 AI Diagnostic Assistant & ☁️ AWS Always-Free Cloud MLOps Stack ($0.00/mo)
+## 🤖 AI Diagnostic Assistant & ☁️ 7-Service AWS Always-Free Cloud MLOps Stack ($0.00/mo)
 
-DermaVision integrates a conversational AI assistant and a zero-cost **AWS Serverless MLOps & Clinical Telemetry Stack** (`infra/template.yaml` & `infra/lambda_function.py` deployed in `us-east-1`):
+DermaVision integrates a conversational AI assistant and a zero-cost **7-Service AWS Serverless MLOps & Clinical Telemetry Stack** (`infra/template.yaml` & `infra/lambda_function.py` deployed in `us-east-1`):
 
-1. **Live MLOps Telemetry & Concept Drift Monitor (`/api/telemetry`)**:
-   - Every scan asynchronously streams anonymized inference telemetry (`predicted_class`, `confidence`, `risk_level`, `latency_ms`, `blur_variance`) to an **AWS Lambda Function URL**.
-   - Aggregates real-time counters in a **Single-Table Provisioned Amazon DynamoDB Store (`DermaVisionStore`: 5 RCU / 5 WCU, 25 GB Always-Free)** with 30-day TTL and publishes zero-dimension custom metrics to **Amazon CloudWatch (`DermaVision/MLOps`)**.
-   - Computes live **Total Variation (TV) Population Drift** against the 10,015-image **HAM10000** training baseline directly in the **AWS MLOps** tab of the React UI.
-2. **Longitudinal Mole Evolution & ABCDE Delta-Risk Engine (`/api/profiles`)**:
-   - Cloud-syncs pseudonymous lesion profiles across timepoints in **Amazon DynamoDB** and automatically evaluates the **"E" (Evolving)** criterion of the dermatological ABCDE rule (flagging risk-level escalations, class shifts, or $\ge 10\%$ confidence trajectory shifts across follow-up scans).
-3. **Serverless Groq LLM Proxy with Guardrails (`/api/chat`)**:
-   - Stores the `GROQ_API_KEY` as an encrypted `SecureString` in **AWS Systems Manager (SSM) Parameter Store (`/dermavision/prod/groq_api_key`)**.
-   - Enforces a **DynamoDB sliding-window IP rate limiter** (40 messages/hour with TTL) and medical prompt-injection guardrails before querying Groq LLMs.
-   - Local FastAPI development can also run **SmolLM2-1.7B-Instruct** locally via Hugging Face `transformers`.
+1. **Amazon SageMaker Model Registry & Version Lineage (`/api/model-registry`)**:
+   - Tracks `DermaVision-EfficientNetV2-S` across all 3 training iterations (`v1 Rejected Baseline`, `v2 PendingManualApproval Focal Loss`, and `v3 Approved High-Res Dual-Output ONNX CAM` with `AUC-ROC: 0.9129` & `Melanoma Sensitivity: 68.2%`) inside **Amazon SageMaker Model Registry** (`arn:aws:sagemaker:us-east-1:706999906997:model-package-group/DermaVision-EfficientNetV2-S`) at **\$0.00/month**.
+2. **Amazon Polly Voice Clinical Report Narrator (`/api/tts`)**:
+   - Synthesizes spoken audio diagnostic briefings (`Joanna` voice) on the Diagnostic Report page so visually impaired or elderly patients can listen to their classification, risk level, and ABCDE next steps.
+3. **Amazon SNS High-Risk Lesion & MLOps Drift Alerting (`/api/alerts`)**:
+   - Publishes real-time clinical high-risk alerts and supports clinician email subscriptions via **Amazon SNS** (`arn:aws:sns:us-east-1:706999906997:DermaVisionClinicalAlerts`).
+4. **Amazon S3 Presigned Clinical Audit Bundle Archiver (`/api/audit-export`)**:
+   - Archives AES-256 encrypted JSON diagnostic audit bundles (including SageMaker Model Package ARN lineage) to **Amazon S3** and returns a temporary 1-hour **S3 Presigned Download URL**.
+5. **Live MLOps Telemetry & Concept Drift Monitor (`/api/telemetry`)**:
+   - Streams anonymized inference telemetry to an **AWS Lambda Function URL**, aggregates counters in a **Single-Table Provisioned Amazon DynamoDB Store (`DermaVisionStore`: 5 RCU / 5 WCU, 25 GB Always-Free)** with 30-day TTL, publishes custom metrics to **Amazon CloudWatch (`DermaVision/MLOps`)**, and computes live **Total Variation (TV) Population Drift** against the 10,015-image **HAM10000** training baseline.
+6. **Longitudinal Mole Evolution & ABCDE Delta-Risk Engine (`/api/profiles`)**:
+   - Cloud-syncs pseudonymous lesion profiles across timepoints in **Amazon DynamoDB** and automatically evaluates the **"E" (Evolving)** criterion of the dermatological ABCDE rule.
+7. **Serverless Groq LLM Proxy with Guardrails (`/api/chat`)**:
+   - Stores `GROQ_API_KEY` as an encrypted `SecureString` in **AWS Systems Manager (SSM) Parameter Store (`/dermavision/prod/groq_api_key`)** and enforces a **DynamoDB sliding-window IP rate limiter** (40 messages/hour) and medical prompt-injection guardrails.
 
 ---
 

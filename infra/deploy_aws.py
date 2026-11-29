@@ -53,6 +53,15 @@ def ensure_iam_permissions():
                 "Action": ["cloudwatch:PutMetricData"],
                 "Resource": "*",
             },
+            {
+                "Effect": "Allow",
+                "Action": [
+                    "sagemaker:DescribeModelPackageGroup",
+                    "sagemaker:ListModelPackages",
+                    "sagemaker:DescribeModelPackage",
+                ],
+                "Resource": "*",
+            },
         ],
     }
     iam_client.put_role_policy(
