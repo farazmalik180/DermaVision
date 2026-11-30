@@ -61,6 +61,7 @@ export default function AgentChatbox({ context }) {
     }
   });
   const [showKeyInput, setShowKeyInput] = useState(false);
+  const [llmProvider, setLlmProvider] = useState('groq'); // 'groq' | 'hf'
   const messagesEndRef = useRef(null);
 
   const API_URL = import.meta.env.VITE_API_URL ?? (import.meta.env.DEV ? 'http://localhost:8000' : '');
@@ -99,11 +100,11 @@ export default function AgentChatbox({ context }) {
       const updatedMessages = [...chatHistory, userMessage];
       let replyText = null;
 
-      // 1. Call Groq LLM directly (uses custom key if entered, or built-in default Groq key)
+      // 1. Call AWS Lambda LLM Proxy (supports Groq LPU + Hugging Face Serverless Inference API failover)
       try {
-        replyText = await fetchGroqChatCompletion(updatedMessages, context, groqApiKey);
+        replyText = await fetchGroqChatCompletion(updatedMessages, context, groqApiKey, llmProvider);
       } catch (groqErr) {
-        console.warn("Groq call failed, trying fallback:", groqErr);
+        console.warn("LLM call failed, trying fallback:", groqErr);
       }
 
       // 2. If local FastAPI backend is configured, try local SmolLM endpoint
@@ -151,19 +152,48 @@ export default function AgentChatbox({ context }) {
             <div>
               <h3 className="font-bold text-slate-800 text-sm">AI Diagnostic Assistant</h3>
               <p className="text-xs text-slate-500">
-                Powered by Groq LLM (GPT-OSS 120B / Qwen 3.8)
+                {llmProvider === 'hf'
+                  ? 'Powered by Hugging Face Serverless Inference + Groq Failover'
+                  : 'Powered by Groq LPU (GPT-OSS 120B / Qwen 3.8) + HF Failover'}
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setShowKeyInput(prev => !prev)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100 transition cursor-pointer"
-          >
-            {groqApiKey.trim() ? <Check size={14} /> : <KeyRound size={14} />}
-            {groqApiKey.trim() ? 'Custom Groq Key Active' : 'Groq Connected'}
-          </button>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-[11px] font-bold">
+              <button
+                type="button"
+                onClick={() => setLlmProvider('groq')}
+                className={`px-2 py-1 rounded-md transition cursor-pointer ${
+                  llmProvider === 'groq'
+                    ? 'bg-teal-600 text-white'
+                    : 'text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                Groq LPU
+              </button>
+              <button
+                type="button"
+                onClick={() => setLlmProvider('hf')}
+                className={`px-2 py-1 rounded-md transition cursor-pointer ${
+                  llmProvider === 'hf'
+                    ? 'bg-teal-600 text-white'
+                    : 'text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                🤗 HF Router
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowKeyInput(prev => !prev)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100 transition cursor-pointer"
+            >
+              {groqApiKey.trim() ? <Check size={14} /> : <KeyRound size={14} />}
+              {groqApiKey.trim() ? 'Custom Key Active' : 'Cloud Connected'}
+            </button>
+          </div>
         </div>
 
         {showKeyInput && (

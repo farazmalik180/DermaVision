@@ -132,12 +132,15 @@ def build_lambda_zip():
 
 def ensure_lambda_function(groq_key):
     zip_bytes = build_lambda_zip()
+    from huggingface_hub import get_token
+    hf_tok = get_token() or ""
     env_vars = {
         "Variables": {
             "DDB_TABLE_NAME": TABLE_NAME,
             "SSM_GROQ_PARAM": SSM_PARAM_NAME,
             "CW_NAMESPACE": "DermaVision/MLOps",
             "GROQ_API_KEY": groq_key,
+            "HF_TOKEN": hf_tok,
         }
     }
 

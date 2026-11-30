@@ -15,6 +15,38 @@ const MODEL_URL = "https://huggingface.co/MF180/DermaVision-EfficientNet/resolve
 const ORT_CDN_URL = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js";
 const ORT_WASM_PREFIX = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/";
 export const AWS_CLOUD_URL = "https://7thqamjrnmvhz2k57lhk3axqty0ocwpu.lambda-url.us-east-1.on.aws";
+export const HF_BENCHMARK_MANIFEST_URL = "https://huggingface.co/datasets/MF180/DermaVision-HAM10000-Benchmark/resolve/main/benchmark_manifest.json";
+
+export const FALLBACK_BENCHMARK_SAMPLES = [
+  {
+    sample_id: "ISIC_0025964",
+    dx_code: "mel",
+    class_name: "Melanoma",
+    risk_level: "High",
+    image_url: "https://huggingface.co/datasets/MF180/DermaVision-HAM10000-Benchmark/resolve/main/samples/mel_ISIC_0025964.jpg"
+  },
+  {
+    sample_id: "ISIC_0029417",
+    dx_code: "akiec",
+    class_name: "Actinic Keratosis",
+    risk_level: "Moderate",
+    image_url: "https://huggingface.co/datasets/MF180/DermaVision-HAM10000-Benchmark/resolve/main/samples/akiec_ISIC_0029417.jpg"
+  },
+  {
+    sample_id: "ISIC_0028155",
+    dx_code: "bcc",
+    class_name: "Basal Cell Carcinoma",
+    risk_level: "High",
+    image_url: "https://huggingface.co/datasets/MF180/DermaVision-HAM10000-Benchmark/resolve/main/samples/bcc_ISIC_0028155.jpg"
+  },
+  {
+    sample_id: "ISIC_0024698",
+    dx_code: "nv",
+    class_name: "Melanocytic Nevus",
+    risk_level: "Low",
+    image_url: "https://huggingface.co/datasets/MF180/DermaVision-HAM10000-Benchmark/resolve/main/samples/nv_ISIC_0024698.jpg"
+  }
+];
 
 export function getClientId() {
   try {
@@ -354,9 +386,9 @@ export function getDefaultGroqKey() {
 
 /**
  * Calls AWS Lambda Function URL (/api/chat) backed by AWS SSM Parameter Store & DynamoDB sliding-window rate limiter,
- * with automatic fallback to direct Groq API call if a custom key is provided.
+ * supporting both Groq LPU and Hugging Face Serverless Inference API (router.huggingface.co/v1/chat/completions).
  */
-export async function fetchGroqChatCompletion(messages, context = "", apiKey = "") {
+export async function fetchGroqChatCompletion(messages, context = "", apiKey = "", provider = "groq") {
   const customKey = (apiKey || "").trim();
 
   // 1. If no custom key overrides, route through our AWS Lambda Function URL (SSM secret + DynamoDB rate limiter + prompt guardrail)
@@ -370,7 +402,8 @@ export async function fetchGroqChatCompletion(messages, context = "", apiKey = "
         },
         body: JSON.stringify({
           messages: messages.filter((m) => m.role === "user" || m.role === "assistant"),
-          context
+          context,
+          provider
         })
       });
       if (awsResp.ok) {
@@ -380,11 +413,45 @@ export async function fetchGroqChatCompletion(messages, context = "", apiKey = "
         }
       }
     } catch {
-      // fall through to direct Groq call
+      // fall through to direct call
     }
   }
 
-  const cleanKey = customKey || getDefaultGroqKey();
+  // 2. If user provided a Hugging Face token (hf_...) or selected HF Inference API with custom token
+  if (provider === "hf" && customKey.startsWith("hf_")) {
+    let systemPrompt =
+      "You are a helpful, empathetic medical AI assistant embedded in the DermaVision skin lesion analysis app. " +
+      "Your role is to explain the model's classification results to the user and answer their questions about skin health. " +
+      "Keep answers clear, structured, and concise. " +
+      "Always remind the user that you are an AI and they should consult a real doctor for medical advice.";
+    if (context) {
+      systemPrompt += `\n\nThe current analysis context for this user's skin lesion is: ${context}.`;
+    }
+    const fullMessages = [
+      { role: "system", content: systemPrompt },
+      ...messages.filter((m) => m.role === "user" || m.role === "assistant")
+    ];
+    const hfResp = await fetch("https://router.huggingface.co/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${customKey}`
+      },
+      body: JSON.stringify({
+        model: "Qwen/Qwen2.5-72B-Instruct",
+        messages: fullMessages,
+        temperature: 0.7,
+        max_tokens: 512
+      })
+    });
+    if (hfResp.ok) {
+      const hfData = await hfResp.json();
+      const text = hfData.choices?.[0]?.message?.content;
+      if (text && text.trim()) return text.trim();
+    }
+  }
+
+  const cleanKey = customKey.startsWith("gsk_") ? customKey : getDefaultGroqKey();
   if (!cleanKey) {
     throw new Error("Groq API key is missing.");
   }

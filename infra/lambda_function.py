@@ -655,6 +655,7 @@ def handle_chat(table, body, client_ip):
 
     messages = body.get("messages") or []
     context = body.get("context") or ""
+    preferred_provider = (body.get("provider") or "groq").lower()
 
     if messages:
         last_msg = messages[-1].get("content", "")
@@ -663,8 +664,7 @@ def handle_chat(table, body, client_ip):
             return _response(200, {"response": sanitized_or_reason, "guardrail_triggered": True})
 
     api_key = _get_groq_api_key()
-    if not api_key:
-        return _response(500, {"detail": "Groq API key not configured in AWS SSM Parameter Store."})
+    hf_token = os.environ.get("HF_TOKEN", "").strip()
 
     system_prompt = (
         "You are a helpful, empathetic medical AI assistant embedded in the DermaVision skin lesion analysis app. "
@@ -680,6 +680,56 @@ def handle_chat(table, body, client_ip):
         for m in messages
         if m.get("role") in ("user", "assistant")
     ]
+
+    # Optional Hugging Face Serverless Inference Router primary or failover
+    def _try_hf_router():
+        if not hf_token:
+            return None
+        hf_models = ["Qwen/Qwen2.5-72B-Instruct", "meta-llama/Llama-3.3-70B-Instruct"]
+        for hf_m in hf_models:
+            try:
+                req_data = json.dumps(
+                    {
+                        "model": hf_m,
+                        "messages": full_messages,
+                        "temperature": 0.7,
+                        "max_tokens": 512,
+                    }
+                ).encode("utf-8")
+                req = urllib.request.Request(
+                    "https://router.huggingface.co/v1/chat/completions",
+                    data=req_data,
+                    headers={
+                        "Content-Type": "application/json",
+                        "Authorization": f"Bearer {hf_token}",
+                        "User-Agent": "DermaVision-AWS-Lambda/1.0",
+                    },
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=15) as resp:
+                    resp_json = json.loads(resp.read().decode("utf-8"))
+                    content = resp_json.get("choices", [{}])[0].get("message", {}).get("content", "")
+                    if content and content.strip():
+                        return content.strip(), f"hf-router:{hf_m}"
+            except Exception:
+                continue
+        return None
+
+    if preferred_provider == "hf":
+        hf_res = _try_hf_router()
+        if hf_res:
+            return _response(
+                200,
+                {
+                    "response": hf_res[0],
+                    "model": hf_res[1],
+                    "rate_limit_remaining": max(0, 40 - req_count),
+                    "guardrail_triggered": False,
+                },
+            )
+
+    if not api_key:
+        return _response(500, {"detail": "Groq API key not configured in AWS SSM Parameter Store."})
 
     models_to_try = ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"]
     last_err = "Unknown error"

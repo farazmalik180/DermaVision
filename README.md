@@ -15,9 +15,11 @@ short_description: Deep Learning Skin Lesion Analysis & Grad-CAM Visualizer
 [![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://dermavisionn.streamlit.app/)
 [![Hugging Face Spaces](https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-Spaces-blue?style=flat-square)](https://huggingface.co/spaces/MF180/DermaVision)
 
-🌐 **Live Demos:**
+🌐 **Live Demos & Hugging Face Ecosystem:**
 - **Hugging Face Space (React UI + ONNX Web Engine + AWS Cloud MLOps):** [https://huggingface.co/spaces/MF180/DermaVision](https://huggingface.co/spaces/MF180/DermaVision) (Direct App URL: [https://mf180-dermavision.static.hf.space](https://mf180-dermavision.static.hf.space))
-- **AWS Lambda Function URL (Serverless MLOps Telemetry, Longitudinal Mole Evolution & Groq Proxy):** [https://7thqamjrnmvhz2k57lhk3axqty0ocwpu.lambda-url.us-east-1.on.aws/health](https://7thqamjrnmvhz2k57lhk3axqty0ocwpu.lambda-url.us-east-1.on.aws/health)
+- **Hugging Face Model Card (PyTorch + Dual-Output ONNX CAM + `model-index`):** [https://huggingface.co/MF180/DermaVision-EfficientNet](https://huggingface.co/MF180/DermaVision-EfficientNet)
+- **Hugging Face Clinical Benchmark Dataset (7-Class HAM10000 Samples):** [https://huggingface.co/datasets/MF180/DermaVision-HAM10000-Benchmark](https://huggingface.co/datasets/MF180/DermaVision-HAM10000-Benchmark)
+- **AWS Lambda Function URL (7-Service Serverless MLOps Stack):** [https://7thqamjrnmvhz2k57lhk3axqty0ocwpu.lambda-url.us-east-1.on.aws/health](https://7thqamjrnmvhz2k57lhk3axqty0ocwpu.lambda-url.us-east-1.on.aws/health)
 - **Streamlit Cloud Dashboard:** [https://dermavisionn.streamlit.app/](https://dermavisionn.streamlit.app/)
 
 DermaVision is a research-grade, full-stack skin lesion analysis and classification application. It uses a fine-tuned **EfficientNetV2-S** deep learning model to evaluate skin lesions, map them to specific risk categories, and render **Grad-CAM** heatmaps indicating where the network focused its visual attention. It also features a built-in **AI Diagnostic Assistant** that leverages LLMs (SmolLM/Llama 3) to help users understand their results in natural language.
